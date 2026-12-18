@@ -1,0 +1,68 @@
+/* Self-contained styles. Change the variables to match your app. */
+.root {
+  --m-primary: #0f766e;
+  --m-primary-ink: #ffffff;
+  --m-ink: #111827;
+  --m-muted: #6b7280;
+  --m-line: #e5e7eb;
+  --m-bg: #ffffff;
+  --m-warn-bg: #fffbeb;
+  --m-warn-line: #f59e0b;
+  --m-error: #b91c1c;
+  --m-radius: 14px;
+
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  color: var(--m-ink);
+  background: var(--m-bg);
+  font-family: inherit;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.root *, .root *::before, .root *::after { box-sizing: border-box; }
+
+.progress { display: flex; gap: 8px; list-style: none; margin: 0 0 16px; padding: 0; }
+.progress li { flex: 1; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--m-muted); border-top: 3px solid var(--m-line); padding-top: 8px; }
+.progress li span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--m-line); font-size: 12px; font-weight: 700; }
+.progress .progressActive { color: var(--m-ink); border-color: var(--m-primary); }
+.progress .progressActive span { background: var(--m-primary); color: var(--m-primary-ink); }
+
+.step { display: flex; flex-direction: column; gap: 12px; }
+.title { font-size: 18px; font-weight: 700; margin: 0; }
+.hint { font-size: 14px; color: var(--m-muted); margin: 0; }
+.error { color: var(--m-error); font-weight: 600; margin: 0; }
+.notice { padding: 16px; border-radius: var(--m-radius); background: #f3f4f6; font-size: 14px; }
+
+.viewfinder { position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 62vh; border-radius: var(--m-radius); overflow: hidden; background: #000; }
+.video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Card-shaped frame (ID-1 ratio 85.6 x 54 mm). The dark shadow dims everything outside it. */
+.frame { position: absolute; left: 50%; top: 50%; width: 88%; aspect-ratio: 85.6 / 54; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45); }
+.overlayText { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 14px; }
+
+.preview { width: 100%; border-radius: var(--m-radius); border: 1px solid var(--m-line); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.primary, .secondary, .ghost { min-height: 48px; padding: 12px 18px; border-radius: 999px; font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.primary { flex: 1 1 100%; background: var(--m-primary); color: var(--m-primary-ink); border: none; }
+.primary:disabled { opacity: 0.6; }
+.secondary { flex: 1 1 0; background: var(--m-bg); color: var(--m-ink); border: 1px solid var(--m-line); }
+.ghost { flex: 1 1 0; background: transparent; color: var(--m-muted); border: none; }
+
+.center { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 48px 0; }
+.spinner { width: 44px; height: 44px; border-radius: 50%; border: 4px solid var(--m-line); border-top-color: var(--m-primary); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.warnings { margin: 0; padding: 12px 16px; padding-inline-start: 32px; background: var(--m-warn-bg); border: 1px solid var(--m-warn-line); border-radius: var(--m-radius); font-size: 14px; }
+
+.group { border: 1px solid var(--m-line); border-radius: var(--m-radius); padding: 12px; margin: 0; display: grid; gap: 10px; }
+.group legend { font-weight: 700; padding: 0 6px; }
+.field { display: grid; gap: 4px; }
+.label { font-size: 13px; color: var(--m-muted); display: flex; align-items: center; gap: 6px; }
+.field input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--m-line); border-radius: 10px; font: inherit; font-size: 16px; color: var(--m-ink); background: var(--m-bg); }
+.field input:focus { outline: 2px solid var(--m-primary); outline-offset: 1px; }
+.uncertain input { border-color: var(--m-warn-line); background: var(--m-warn-bg); }
+.badge { font-style: normal; font-size: 11px; font-weight: 700; color: #92400e; background: #fde68a; padding: 1px 8px; border-radius: 999px; }
+.fieldWarning { color: #92400e; font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }

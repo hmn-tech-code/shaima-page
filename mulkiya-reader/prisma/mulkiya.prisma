@@ -1,0 +1,47 @@
+// Paste this model into your schema.prisma and link it to your User / Car model.
+// Dates are stored as DateTime; the scanner returns them as "YYYY-MM-DD" strings,
+// so convert with new Date(value) before saving.
+
+model VehicleRegistration {
+  id                    String    @id @default(cuid())
+  userId                String
+  // user               User      @relation(fields: [userId], references: [id])
+
+  // Vehicle (back of the card) - the part that matters for spare parts
+  make                  String?
+  modelName             String?
+  modelYear             Int?
+  bodyType              String?
+  color                 String?
+  chassisNumber         String?   // VIN
+  engineNumber          String?
+  origin                String?
+  seats                 Int?
+  emptyWeightKg         Int?
+  grossWeightKg         Int?
+
+  // Plate & registration (front)
+  plateNumber           String?
+  plateCode             String?
+  plateEmirate          String?
+  trafficCodeNumber     String?
+  registrationDate      DateTime?
+  expiryDate            DateTime?
+
+  // Owner
+  ownerNameAr           String?
+  ownerNameEn           String?
+  nationality           String?
+
+  // Insurance
+  insuranceCompany      String?
+  insurancePolicyNumber String?
+  insuranceExpiryDate   DateTime?
+  mortgagedBy           String?
+
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([chassisNumber])
+}
