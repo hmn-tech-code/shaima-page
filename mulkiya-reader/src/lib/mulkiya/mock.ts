@@ -1,0 +1,38 @@
+import type { MulkiyaExtraction } from "./schema";
+
+/** Fake answer used when MULKIYA_MOCK=1, so the UI can be built without an API key. */
+export const MOCK_EXTRACTION: MulkiyaExtraction = {
+  isMulkiya: true,
+  frontSideFound: true,
+  backSideFound: true,
+  // Same formats as a real card ("code / number", "07-OCT-27", Arabic-only values)
+  plateNumber: "1 / 12345",
+  plateCode: null,
+  plateCategory: "PRIVATE",
+  plateEmirate: "SHARJAH",
+  trafficCodeNumber: "1000000001",
+  ownerNameEn: "TEST OWNER NAME",
+  ownerNameAr: "اسم المالك للتجربة",
+  nationality: "EMIRATI",
+  registrationDate: "20-FEB-25",
+  expiryDate: "19-FEB-27",
+  insuranceExpiryDate: "19-MAR-27",
+  insuranceCompany: "شركة التأمين للتجربة",
+  insurancePolicyNumber: "1000000000000001",
+  insuranceType: "ضد الغير",
+  mortgagedBy: null,
+  remarks: null,
+  make: "AUDI",
+  modelName: "Q 8",
+  modelYear: "2019",
+  bodyType: "استيشن",
+  color: "WHITE",
+  chassisNumber: "WA1ZZZF10KD000000",
+  engineNumber: "DCB000000",
+  origin: "SLOVAKIA",
+  seats: "5",
+  emptyWeightKg: "2200",
+  grossWeightKg: "2750",
+  uncertainFields: ["engineNumber"],
+  notes: null,
+};

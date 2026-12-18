@@ -119,3 +119,33 @@ export interface MulkiyaScanResult {
 export function emptyMulkiyaData(): MulkiyaData {
   return Object.fromEntries(MULKIYA_FIELDS.map((f) => [f, null])) as MulkiyaData;
 }
+
+/** JSON Schema for providers that take a plain schema (Gemini). */
+export function extractionJsonSchema(): Record<string, unknown> {
+  const { $schema: _ignored, ...schema } = z.toJSONSchema(MulkiyaExtractionSchema) as Record<string, unknown>;
+  return schema;
+}
+
+/**
+ * Validates an AI answer, forgiving small slips: missing fields become null
+ * and unknown names in uncertainFields are dropped. Throws if it is not an object.
+ */
+export function parseExtraction(json: unknown): MulkiyaExtraction {
+  if (!json || typeof json !== "object") throw new Error("AI answer is not an object");
+  const obj = json as Record<string, unknown>;
+  const known = new Set<string>(MULKIYA_FIELDS);
+  const cleaned: Record<string, unknown> = {
+    isMulkiya: obj.isMulkiya === true,
+    frontSideFound: obj.frontSideFound === true,
+    backSideFound: obj.backSideFound === true,
+    uncertainFields: Array.isArray(obj.uncertainFields)
+      ? obj.uncertainFields.filter((f): f is string => typeof f === "string" && known.has(f))
+      : [],
+    notes: typeof obj.notes === "string" ? obj.notes : null,
+  };
+  for (const f of MULKIYA_FIELDS) {
+    const v = obj[f];
+    cleaned[f] = typeof v === "string" ? v : typeof v === "number" ? String(v) : null;
+  }
+  return MulkiyaExtractionSchema.parse(cleaned);
+}

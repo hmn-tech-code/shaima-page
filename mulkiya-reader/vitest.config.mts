@@ -2,6 +2,12 @@ import { defineConfig } from "vitest/config";
 import path from "node:path";
 
 export default defineConfig({
-  resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
+  resolve: {
+    alias: {
+      "@": path.resolve(import.meta.dirname, "src"),
+      // "server-only" throws outside Next.js server code; tests run on the server anyway.
+      "server-only": path.resolve(import.meta.dirname, "test/server-only.ts"),
+    },
+  },
   test: { include: ["src/**/*.test.ts"] },
 });
