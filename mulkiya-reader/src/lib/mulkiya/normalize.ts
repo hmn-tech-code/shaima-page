@@ -30,19 +30,37 @@ function digitsOnly(value: string | null): string | null {
   return d || null;
 }
 
+const MONTHS: Record<string, number> = {
+  JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, SEPT: 9, OCT: 10, NOV: 11, DEC: 12,
+};
+
+/** Two-digit years on the card: 00-69 are 2000s, 70-99 are 1900s. */
+function fullYear(y: string): number {
+  const n = Number(y);
+  if (y.length === 4) return n;
+  return n < 70 ? 2000 + n : 1900 + n;
+}
+
 /**
- * Accepts YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY or DD.MM.YYYY (UAE cards print
- * day first) and returns YYYY-MM-DD, or null if it is not a real date.
+ * Accepts the formats seen on UAE cards and returns YYYY-MM-DD, or null if it
+ * is not a real date:
+ *   07-OCT-27, 07-Oct-2027, 7 OCT 2027   (current MOI cards)
+ *   14/03/2025, 14-03-2025, 14.03.2025  (day first)
+ *   2025-03-14
  */
 export function normalizeDate(value: string | null): string | null {
   if (!value) return null;
-  const v = toWesternDigits(value).trim();
+  const v = toWesternDigits(value).trim().toUpperCase();
   let y: number, m: number, d: number;
-  let match = v.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
-  if (match) {
+  let match: RegExpMatchArray | null;
+  if ((match = v.match(/^(\d{1,2})[-/. ]+([A-Z]{3,9})[-/., ]+(\d{2}|\d{4})$/))) {
+    const month = MONTHS[match[2].slice(0, 4)] ?? MONTHS[match[2].slice(0, 3)];
+    if (!month) return null;
+    [d, m, y] = [Number(match[1]), month, fullYear(match[3])];
+  } else if ((match = v.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/))) {
     [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  } else if ((match = v.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))) {
-    [d, m, y] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  } else if ((match = v.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/))) {
+    [d, m, y] = [Number(match[1]), Number(match[2]), fullYear(match[3])];
   } else {
     return null;
   }
@@ -55,6 +73,20 @@ export function normalizeDate(value: string | null): string | null {
     return null;
   }
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** Splits "1 / 43462" or "AA 12345" into code and number. */
+export function splitPlate(value: string | null): { code: string | null; number: string | null } {
+  if (!value) return { code: null, number: null };
+  const v = toWesternDigits(value).trim().toUpperCase();
+  const slash = v.match(/^([A-Z0-9]{1,3})\s*\/\s*(\d{1,6})$/) ?? v.match(/^(\d{1,6})\s*\/\s*([A-Z0-9]{1,3})$/);
+  if (slash) {
+    // Code is the short part; on some cards the order is number / code.
+    return /^\d{4,}$/.test(slash[1]) ? { code: slash[2], number: slash[1] } : { code: slash[1], number: slash[2] };
+  }
+  const spaced = v.match(/^([A-Z]{1,3})\s+(\d{1,6})$/);
+  if (spaced) return { code: spaced[1], number: spaced[2] };
+  return { code: null, number: v.replace(/[^0-9]/g, "") || null };
 }
 
 /**
@@ -102,6 +134,47 @@ export function normalizeEmirate(value: string | null): string | null {
   return EMIRATES[key] ?? value;
 }
 
+const INSURANCE_TYPES: Record<string, string> = {
+  "ضد الغير": "Third party",
+  "طرف ثالث": "Third party",
+  "third party": "Third party",
+  "tpl": "Third party",
+  "شامل": "Comprehensive",
+  "تأمين شامل": "Comprehensive",
+  "comprehensive": "Comprehensive",
+};
+
+export function normalizeInsuranceType(value: string | null): string | null {
+  if (!value) return null;
+  return INSURANCE_TYPES[value.toLowerCase().trim()] ?? value;
+}
+
+/** صنف المركبة is often printed in Arabic only; map the common ones to English. */
+const BODY_TYPES: Record<string, string> = {
+  "استيشن": "STATION WAGON",
+  "ستيشن": "STATION WAGON",
+  "ستيشن واجن": "STATION WAGON",
+  "صالون": "SALOON",
+  "سيدان": "SALOON",
+  "بيك اب": "PICK UP",
+  "بيكب": "PICK UP",
+  "بيك أب": "PICK UP",
+  "هاتشباك": "HATCHBACK",
+  "كوبيه": "COUPE",
+  "كوبي": "COUPE",
+  "مكشوفة": "CONVERTIBLE",
+  "باص": "BUS",
+  "حافلة": "BUS",
+  "فان": "VAN",
+  "شاحنة": "TRUCK",
+  "دراجة نارية": "MOTORCYCLE",
+};
+
+export function normalizeBodyType(value: string | null): string | null {
+  if (!value) return null;
+  return BODY_TYPES[value.replace(/\s+/g, " ").trim()] ?? value.toUpperCase();
+}
+
 /**
  * Turns the raw AI answer into clean form data plus warnings for the user.
  * `today` is YYYY-MM-DD (injected so the function is easy to test).
@@ -131,16 +204,22 @@ export function normalizeExtraction(
   }
 
   // Numbers
-  data.plateNumber = digitsOnly(data.plateNumber);
+  // The card prints the plate as "code / number", e.g. "1 / 43462".
+  const plate = splitPlate(data.plateNumber);
+  if (plate.code && !data.plateCode) data.plateCode = plate.code;
+  data.plateNumber = plate.number;
   data.trafficCodeNumber = digitsOnly(data.trafficCodeNumber) ?? data.trafficCodeNumber;
   data.seats = digitsOnly(data.seats);
   data.emptyWeightKg = digitsOnly(data.emptyWeightKg);
   data.grossWeightKg = digitsOnly(data.grossWeightKg);
   data.plateCode = data.plateCode?.toUpperCase() ?? null;
+  data.plateCategory = data.plateCategory?.toUpperCase() ?? null;
+  data.insuranceType = normalizeInsuranceType(data.insuranceType);
+  data.bodyType = normalizeBodyType(data.bodyType);
   data.plateEmirate = normalizeEmirate(data.plateEmirate);
 
   // Upper-case the vehicle fields so they match parts catalogues
-  for (const f of ["make", "modelName", "bodyType", "engineNumber"] as const) {
+  for (const f of ["make", "modelName", "engineNumber", "color", "origin"] as const) {
     data[f] = data[f]?.toUpperCase() ?? null;
   }
 

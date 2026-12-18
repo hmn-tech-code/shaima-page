@@ -2,14 +2,16 @@
 
 Opens the phone camera, photographs the **front and back** of a UAE mulkiya, reads it with Claude (vision + structured output), and fills an editable form. The user checks the values and presses Confirm, and your code receives clean JSON.
 
+Users can also upload the **registration PDF from the MOI app** ("Registration Card / ملكية مركبة", both sides on one page) instead of taking photos.
+
 Built for the Next.js + TypeScript + Prisma stack. It runs on its own as a demo, and the files copy straight into the main project.
 
 ## How it works
 
-1. **Camera** (`CameraCapture.tsx`): live rear camera with a card-shaped frame. Only the area inside the frame is sent, resized to at most 1800 px as a JPEG. If live video is unavailable (plain http, permission denied, old browser), it falls back to the phone's own camera app or a gallery upload. iPhone HEIC photos are converted to JPEG in the browser.
-2. **API route** (`app/api/mulkiya/scan/route.ts`): receives `front` and `back` as multipart form data, checks type and size, and calls Claude.
-3. **AI extraction** (`lib/mulkiya/extract.ts`): one request with both images. The answer is constrained to a zod schema (`lib/mulkiya/schema.ts`), so it is always valid JSON with known fields. The model is told to return `null` instead of guessing and to list fields it is unsure of.
-4. **Cleanup** (`lib/mulkiya/normalize.ts`, unit tested): Arabic digits become 0-9, dates go from DD/MM/YYYY to YYYY-MM-DD, common OCR mistakes in 17-character VINs are fixed (O→0, I→1), plate emirates are normalised, and the code warns about expired registration or insurance, bad years and non-standard chassis numbers.
+1. **Camera** (`CameraCapture.tsx`): live rear camera with a card-shaped frame. Only the area inside the frame is sent, resized to at most 1800 px as a JPEG. If live video is unavailable (plain http, permission denied, old browser), it falls back to the phone's own camera app or a gallery upload. iPhone HEIC photos are converted to JPEG in the browser. A PDF is sent as it is.
+2. **API route** (`app/api/mulkiya/scan/route.ts`): receives `front` and `back` as multipart form data (photos, or one PDF), checks type and size, and calls Claude.
+3. **AI extraction** (`lib/mulkiya/extract.ts`): one request with both images. The prompt describes the real card row by row (labels, which value sits in which half of a row). The answer is constrained to a zod schema (`lib/mulkiya/schema.ts`), so it is always valid JSON with known fields. The model copies values **exactly as printed** and returns `null` instead of guessing; code does all the reformatting, so it is predictable and tested.
+4. **Cleanup** (`lib/mulkiya/normalize.ts`, unit tested): dates like `07-OCT-27` or `14/03/2025` become `2027-10-07`; the plate `1 / 43462` is split into code `1` and number `43462`; Arabic-only values are mapped (`استيشن` → `STATION WAGON`, `ضد الغير` → `Third party`); Arabic digits become 0-9; common OCR mistakes in 17-character VINs are fixed (O→0, I→1). It warns about expired registration or insurance, bad years and non-standard chassis numbers.
 5. **Review form** (`MulkiyaScanner.tsx`): Arabic (RTL) or English. Uncertain fields are highlighted in amber with a "Check" badge. The user can edit everything before confirming.
 
 ## Run the demo
@@ -66,23 +68,24 @@ import { MulkiyaScanner } from "@/components/mulkiya/MulkiyaScanner";
 ```jsonc
 {
   "data": {
-    "make": "TOYOTA", "modelName": "LAND CRUISER", "modelYear": "2022",
+    "make": "AUDI", "modelName": "Q 8", "modelYear": "2019",
     "bodyType": "STATION WAGON", "color": "WHITE",
-    "chassisNumber": "JTMHV01J0N4012345", "engineNumber": "1VD...",
-    "origin": "Japan", "seats": "8", "emptyWeightKg": "2585", "grossWeightKg": "3300",
-    "plateNumber": "12345", "plateCode": "A", "plateEmirate": "Dubai",
-    "trafficCodeNumber": "50123456",
-    "registrationDate": "2025-03-14", "expiryDate": "2027-03-13",
-    "ownerNameAr": "...", "ownerNameEn": "...", "nationality": "United Arab Emirates",
-    "insuranceCompany": "...", "insurancePolicyNumber": "...",
-    "insuranceExpiryDate": "2027-03-13", "mortgagedBy": null
+    "chassisNumber": "WA1ZZZF18KD000000", "engineNumber": "DCB000000",
+    "origin": "SLOVAKIA", "seats": "5", "emptyWeightKg": "2200", "grossWeightKg": "2750",
+    "plateNumber": "12345", "plateCode": "1", "plateCategory": "PRIVATE", "plateEmirate": "Sharjah",
+    "trafficCodeNumber": "1000000001",
+    "registrationDate": "2022-02-20", "expiryDate": "2027-10-07", "remarks": null,
+    "ownerNameAr": "...", "ownerNameEn": "...", "nationality": "ALGERIAN",
+    "insuranceCompany": "شركة ... للتأمين", "insuranceType": "Third party",
+    "insurancePolicyNumber": "...", "insuranceExpiryDate": "2027-11-07",
+    "mortgagedBy": "بنك ..."
   },
   "warnings": [{ "field": "engineNumber", "code": "uncertain", "message": "Please double check this value." }],
   "uncertainFields": ["engineNumber"]
 }
 ```
 
-Every value is a string or `null`.
+Every value is a string or `null`. Insurance company and mortgage bank are usually printed in Arabic only and are returned as printed.
 
 ## Settings (`.env.local`)
 

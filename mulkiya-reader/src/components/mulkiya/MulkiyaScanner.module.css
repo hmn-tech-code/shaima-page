@@ -34,7 +34,7 @@
 .error { color: var(--m-error); font-weight: 600; margin: 0; }
 .notice { padding: 16px; border-radius: var(--m-radius); background: #f3f4f6; font-size: 14px; }
 
-.viewfinder { position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 62vh; border-radius: var(--m-radius); overflow: hidden; background: #000; }
+.viewfinder { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 62vh; border-radius: var(--m-radius); overflow: hidden; background: #000; }
 .video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* Card-shaped frame (ID-1 ratio 85.6 x 54 mm). The dark shadow dims everything outside it. */
 .frame { position: absolute; left: 50%; top: 50%; width: 88%; aspect-ratio: 85.6 / 54; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45); }

@@ -130,7 +130,7 @@ export function CameraCapture({ lang, title, onCapture, extraAction }: Props) {
         )}
         <label className={styles.secondary}>
           {t.upload}
-          <input type="file" accept="image/*" hidden onChange={handleFile} />
+          <input type="file" accept="image/*,application/pdf" hidden onChange={handleFile} />
         </label>
         {extraAction}
       </div>

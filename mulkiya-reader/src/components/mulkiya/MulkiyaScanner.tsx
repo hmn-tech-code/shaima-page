@@ -27,7 +27,7 @@ export type MulkiyaScannerProps = {
   endpoint?: string;
   /** Only show these fields in the review form (all fields are still returned). */
   fields?: MulkiyaField[];
-  /** Called with the checked data when the user presses Confirm. */
+  /** Called with the checked data when the user presses Confirm. `front` is the PDF if one was uploaded. */
   onComplete: (data: MulkiyaData, photos: { front: Blob; back: Blob | null }) => void;
   onCancel?: () => void;
 };
@@ -62,8 +62,9 @@ export function MulkiyaScanner({
   async function read(frontPhoto: Blob, backPhoto: Blob | null) {
     setStep({ name: "reading" });
     const body = new FormData();
-    body.append("front", frontPhoto, "front.jpg");
-    if (backPhoto) body.append("back", backPhoto, "back.jpg");
+    const name = (b: Blob, side: string) => `${side}.${b.type === "application/pdf" ? "pdf" : "jpg"}`;
+    body.append("front", frontPhoto, name(frontPhoto, "front"));
+    if (backPhoto) body.append("back", backPhoto, name(backPhoto, "back"));
     try {
       const res = await fetch(endpoint, { method: "POST", body });
       const json = await res.json().catch(() => ({}));
@@ -89,7 +90,15 @@ export function MulkiyaScanner({
           key="front"
           lang={lang}
           title={t.stepFront}
-          onCapture={(photo) => setStep({ name: "previewFront", photo })}
+          onCapture={(photo) => {
+            // The MOI PDF already holds both sides: read it straight away.
+            if (photo.type === "application/pdf") {
+              setFront(photo);
+              read(photo, null);
+            } else {
+              setStep({ name: "previewFront", photo });
+            }
+          }}
           extraAction={
             onCancel && (
               <button type="button" className={styles.ghost} onClick={onCancel}>
@@ -118,7 +127,14 @@ export function MulkiyaScanner({
           key="back"
           lang={lang}
           title={t.stepBack}
-          onCapture={(photo) => setStep({ name: "previewBack", photo })}
+          onCapture={(photo) => {
+            if (photo.type === "application/pdf") {
+              setFront(photo);
+              read(photo, null);
+            } else {
+              setStep({ name: "previewBack", photo });
+            }
+          }}
           extraAction={
             <button type="button" className={styles.ghost} onClick={() => front && read(front, null)}>
               {t.skipBack}

@@ -5,30 +5,49 @@ import { MulkiyaExtractionSchema, type MulkiyaExtraction, type MulkiyaScanResult
 import { normalizeExtraction } from "./normalize";
 
 export type CardImage = {
-  /** Base64 data without the "data:image/...;base64," prefix */
+  /** Base64 data without the "data:...;base64," prefix */
   base64: string;
-  mediaType: "image/jpeg" | "image/png" | "image/webp";
+  /** A photo of one side, or the Ministry of Interior PDF (both sides on one page). */
+  mediaType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
 };
 
 const MODEL = process.env.MULKIYA_MODEL ?? "claude-opus-5-5";
 const EFFORT = (process.env.MULKIYA_EFFORT ?? "medium") as "low" | "medium" | "high";
 
-const SYSTEM_PROMPT = `You read UAE vehicle registration cards (Mulkiya, "رخصة مركبة" / "Vehicle License") from phone photos and copy the printed values into a form.
+const SYSTEM_PROMPT = `You read UAE vehicle registration cards (ملكية مركبة / رخصة مركبة, "Vehicle License" / "Registration Card") from phone photos or the Ministry of Interior PDF, and copy the printed values into a form.
 
-The card is bilingual (Arabic and English). Typical layout, which can vary by emirate and card version, so look for every field on both images:
-- Front: emirate and plate (number + code/category), T.C. No. (رقم المرور), Owner (المالك) in Arabic and/or English, Nationality (الجنسية), Exp. Date (تاريخ الانتهاء), Reg. Date (تاريخ التسجيل), Ins. Exp. (انتهاء التأمين), insurance company, Policy No. (رقم الوثيقة), Mortgaged by (مرهونة لدى).
-- Back: Model (سنة الصنع) which is the MODEL YEAR, No. of Passengers (عدد الركاب), Origin (بلد الصنع), Veh. Color (اللون), Veh. Type / class (نوع المركبة), make and model name, Empty Weight (الوزن فارغ), G.V.W. (الوزن الإجمالي), Engine No. (رقم المحرك), Chassis No. (رقم القاعدة / رقم الشاصي).
+The card is bilingual: English labels on the left, Arabic labels on the right, values in the middle. Some values are printed in Arabic only. Current cards look like this (older cards and other emirates can differ slightly, so look for every field on every image):
+
+FRONT ("Vehicle License / رخصة مركبة"), one row per line:
+- Traffic Plate No. / رقم اللوحة: "code / number", e.g. "1 / 43462" means plateCode "1" and plateNumber "43462"
+- Place of Issue / جهة الترخيص: the emirate, e.g. SHARJAH
+- T.C. No. (الرمز المروري) on the left half, and صنف اللوحة (plate category, e.g. PRIVATE) on the right half of the same row
+- المالك: owner name in Arabic; Owner: owner name in English on the next row
+- Nationality / الجنسية
+- Exp. Date (إنتهاء الترخيص) on the left half, Reg. Date (تاريخ الترخيص) on the right half
+- Ins. Exp. (إنتهاء التأمين) on the left half, مؤمنة لدى (insurance company, usually Arabic only) on the right half
+- Policy No. (رقم الوثيقة) on the left half, نوع التأمين (insurance type, e.g. ضد الغير) on the right half
+- Mortgage By / جهة الرهن: bank name, may be Arabic only or empty
+- ملاحظات: remarks, usually empty
+
+BACK ("Vehicle Information / بيانات المركبة"):
+- Model (سنة الصنع) = the MODEL YEAR, e.g. 2019; Num. of Pass. / عدد الركاب on the same row
+- Origin / بلد الصنع: country of manufacture
+- صنف المركبة (body type, often Arabic only, e.g. استيشن) on the left half, لون المركبة (colour) on the right half
+- Veh. Type / نوع المركبة: make and model together, e.g. "AUDI Q 8" means make "AUDI" and modelName "Q 8"
+- G.V.W. (الوزن الاجمالي) on the left half, Empty Weight (الوزن فارغة) on the right half
+- Eng. No. / رقم المحرك
+- Chassis No. / رقم القاعدة: the VIN, usually 17 characters
 
 Rules:
-- Copy values exactly as printed. Never invent, complete or guess a value. If a value is missing, cut off, blurry or hidden by glare, return null.
-- Put every field you are not fully sure of in uncertainFields (for example one unclear character in the chassis number).
-- Chassis and engine numbers: copy every character in order; check carefully for confusions such as 0/O/D, 1/I/L, 5/S, 8/B, 2/Z.
-- Dates: UAE cards print day first (DD/MM/YYYY). Return dates as YYYY-MM-DD.
-- Use Western digits (0-9) in all numbers, even when the card shows Arabic-Indic digits.
-- Text fields such as make, colour, nationality and origin: return the English value if printed, otherwise translate the Arabic value to English. Owner names: return each language exactly as printed.
-- If "Veh. Type" holds both make and model (e.g. "TOYOTA LAND CRUISER"), split it into make and modelName.
+- Copy values exactly as printed, including dates (e.g. "07-OCT-27") and Arabic-only values. Do not translate, reformat or complete them.
+- Never invent or guess a value. If a value is empty, missing, cut off, blurry or hidden by glare, return null.
+- Put every field you are not fully sure of in uncertainFields, for example when one character of the chassis number is unclear.
+- Chassis and engine numbers: copy every character in order, and check carefully for look-alike characters: 0/O/D/Q, 1/I/L, 5/S, 8/B, 2/Z, 6/G.
+- Use Western digits (0-9) in numbers, even when the card shows Arabic-Indic digits.
+- Labels are not values: never return a label such as "الرمز المروري" as a value.
 - Set isMulkiya to false if the images are not a UAE vehicle registration card (for example a driving licence or Emirates ID), and leave the fields null.
-- Set frontSideFound / backSideFound according to which sides you can actually see.
+- Set frontSideFound / backSideFound according to which sides you can actually see. A Ministry of Interior PDF usually shows both sides on one page.
 - Use notes for a short message to the user about photo problems (glare, blur, cut off). Otherwise null.`;
 
 let client: Anthropic | null = null;
@@ -47,8 +66,8 @@ export class MulkiyaExtractionError extends Error {
 }
 
 /**
- * Sends the front and back photos to Claude and returns cleaned form data.
- * Pass one or two images; the order does not matter.
+ * Sends the front and back photos (or the MOI PDF) to Claude and returns
+ * cleaned form data. Pass one or two files; the order does not matter.
  */
 export async function extractMulkiya(images: CardImage[]): Promise<MulkiyaScanResult> {
   if (images.length === 0) throw new MulkiyaExtractionError("No images were sent.", 400);
@@ -57,8 +76,12 @@ export async function extractMulkiya(images: CardImage[]): Promise<MulkiyaScanRe
 
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
   images.forEach((img, i) => {
-    content.push({ type: "text", text: `Image ${i + 1}:` });
-    content.push({ type: "image", source: { type: "base64", media_type: img.mediaType, data: img.base64 } });
+    content.push({ type: "text", text: `File ${i + 1}:` });
+    if (img.mediaType === "application/pdf") {
+      content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: img.base64 } });
+    } else {
+      content.push({ type: "image", source: { type: "base64", media_type: img.mediaType, data: img.base64 } });
+    }
   });
   content.push({ type: "text", text: "Read this vehicle registration card and fill in every field." });
 
@@ -106,30 +129,34 @@ const MOCK_EXTRACTION: MulkiyaExtraction = {
   isMulkiya: true,
   frontSideFound: true,
   backSideFound: true,
-  plateNumber: "12345",
-  plateCode: "A",
-  plateEmirate: "Dubai",
-  trafficCodeNumber: "50123456",
+  // Same formats as a real card ("code / number", "07-OCT-27", Arabic-only values)
+  plateNumber: "1 / 12345",
+  plateCode: null,
+  plateCategory: "PRIVATE",
+  plateEmirate: "SHARJAH",
+  trafficCodeNumber: "1000000001",
   ownerNameEn: "TEST OWNER NAME",
   ownerNameAr: "اسم المالك للتجربة",
-  nationality: "United Arab Emirates",
-  registrationDate: "2025-03-14",
-  expiryDate: "2027-03-13",
-  insuranceExpiryDate: "2027-03-13",
-  insuranceCompany: "TEST INSURANCE CO",
-  insurancePolicyNumber: "P-000000",
+  nationality: "EMIRATI",
+  registrationDate: "20-FEB-25",
+  expiryDate: "19-FEB-27",
+  insuranceExpiryDate: "19-MAR-27",
+  insuranceCompany: "شركة التأمين للتجربة",
+  insurancePolicyNumber: "1000000000000001",
+  insuranceType: "ضد الغير",
   mortgagedBy: null,
-  make: "TOYOTA",
-  modelName: "LAND CRUISER",
-  modelYear: "2022",
-  bodyType: "STATION WAGON",
+  remarks: null,
+  make: "AUDI",
+  modelName: "Q 8",
+  modelYear: "2019",
+  bodyType: "استيشن",
   color: "WHITE",
-  chassisNumber: "JTMHV01J0N4000000",
-  engineNumber: "1VD0000000",
-  origin: "Japan",
-  seats: "8",
-  emptyWeightKg: "2585",
-  grossWeightKg: "3300",
+  chassisNumber: "WA1ZZZF10KD000000",
+  engineNumber: "DCB000000",
+  origin: "SLOVAKIA",
+  seats: "5",
+  emptyWeightKg: "2200",
+  grossWeightKg: "2750",
   uncertainFields: ["engineNumber"],
   notes: null,
 };

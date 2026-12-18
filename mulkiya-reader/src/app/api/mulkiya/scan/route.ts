@@ -5,12 +5,14 @@ export const runtime = "nodejs";
 // Reading a card usually takes 5-20 seconds.
 export const maxDuration = 60;
 
-const MAX_BYTES = 5 * 1024 * 1024; // the AI accepts images up to 5 MB
-const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // the AI accepts images up to 5 MB
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 /**
  * POST /api/mulkiya/scan
- * multipart/form-data with fields "front" and/or "back" (image files).
+ * multipart/form-data with fields "front" and/or "back": photos of each side,
+ * or the Ministry of Interior PDF in "front" (it holds both sides).
  * Returns { data, warnings, uncertainFields }.
  *
  * TODO (your app): check that the user is logged in and rate-limit this route,
@@ -29,10 +31,11 @@ export async function POST(req: Request) {
     const file = form.get(side);
     if (!file || typeof file === "string") continue;
     if (!ALLOWED.has(file.type)) {
-      return NextResponse.json({ error: `The ${side} photo must be JPEG, PNG or WebP.` }, { status: 400 });
+      return NextResponse.json({ error: `The ${side} file must be a JPEG, PNG or WebP photo, or a PDF.` }, { status: 400 });
     }
-    if (file.size > MAX_BYTES) {
-      return NextResponse.json({ error: `The ${side} photo is larger than 5 MB.` }, { status: 413 });
+    const max = file.type === "application/pdf" ? MAX_PDF_BYTES : MAX_IMAGE_BYTES;
+    if (file.size > max) {
+      return NextResponse.json({ error: `The ${side} file is larger than ${max / 1024 / 1024} MB.` }, { status: 413 });
     }
     const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
     images.push({ base64, mediaType: file.type as CardImage["mediaType"] });

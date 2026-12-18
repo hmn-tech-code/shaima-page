@@ -23,10 +23,12 @@ model VehicleRegistration {
   // Plate & registration (front)
   plateNumber           String?
   plateCode             String?
-  plateEmirate          String?
+  plateCategory         String?   // PRIVATE, TAXI ...
+  plateEmirate          String?   // Place of Issue
   trafficCodeNumber     String?
   registrationDate      DateTime?
   expiryDate            DateTime?
+  remarks               String?
 
   // Owner
   ownerNameAr           String?
@@ -36,6 +38,7 @@ model VehicleRegistration {
   // Insurance
   insuranceCompany      String?
   insurancePolicyNumber String?
+  insuranceType         String?   // Third party / Comprehensive
   insuranceExpiryDate   DateTime?
   mortgagedBy           String?
 

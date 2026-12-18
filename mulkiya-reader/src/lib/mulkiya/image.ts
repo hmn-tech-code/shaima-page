@@ -75,10 +75,15 @@ export async function captureFrame(
 }
 
 /**
- * Re-encodes a picked photo as a resized JPEG. This also converts iPhone HEIC
+ * Re-encodes a picked photo as a resized JPEG (PDFs are passed through). This also converts iPhone HEIC
  * photos (which the AI does not accept) and applies EXIF rotation.
  */
 export async function prepareFile(file: File): Promise<Blob> {
+  // The Ministry of Interior PDF is sent as it is: the AI reads PDFs directly.
+  if (file.type === "application/pdf") {
+    if (file.size > 10 * 1024 * 1024) throw new Error("The PDF is larger than 10 MB.");
+    return file;
+  }
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
   if (bitmap) {
     try {
